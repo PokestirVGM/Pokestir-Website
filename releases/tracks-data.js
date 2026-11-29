@@ -133,6 +133,13 @@ const TRACKS = {
     spotifyTrackId: "7ghAgHhwUPWOJjU2qxOHjb",
     preview: "https://p.scdn.co/mp3-preview/ee5bc0150e46ec3ddaeec7a98b8cb67727572105"
   },
+  "local:azalea-town-2026": {
+    title: "Azalea Town (From \"Pokémon HeartGold & SoulSilver\")",
+    isrc: "",
+    duration: "3:25",
+    spotifyTrackId: "",
+    preview: ""
+  },
   "isrc:QZPJ32145501": {
     title: "Battle (Brendan / May) (From \"Pokémon Ruby & Sapphire\") [Arrangement]",
     isrc: "QZPJ32145501",

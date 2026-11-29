@@ -184,6 +184,32 @@ const RELEASES = [
     ]
   },
   {
+    slug: "azalea-town-2026",
+    title: "Azalea Town (From \"Pokémon HeartGold & SoulSilver\")",
+    subtitle: "",
+    type: "Single",
+    releaseDate: "2026-11-27",
+    upc: "",
+    description: "",
+    tags: ["Pokémon", "Arrangement"],
+    artwork: "https://linkstorage.linkfire.com/medialinks/images/3d442ac1-dc4c-4313-8507-f28f79cb0f1b/artwork-440x440.jpg",
+    links: {
+      bandcamp: "https://pokestir.bandcamp.com/album/azalea-town-from-pok-mon-heartgold-soulsilver",
+      spotify: "https://open.spotify.com/album/44e8b08uYcZ2ccpkRnKdbD",
+      appleMusic: "https://music.apple.com/us/album/6836045482",
+      youtubeMusic: "",
+      youtube: "",
+      pandora: "https://www.pandora.com/artist/pokestir/azalea-town-from-pokemon-heartgold-and-soulsilver/ALZtzvV6pnK7z52",
+      itunes: "",
+      deezer: "https://www.deezer.com/album/1149292961",
+      amazonMusic: "https://music.amazon.com/albums/B0HS2KC4CB",
+      tidal: "https://tidal.com/album/580034338",
+      qobuz: "https://open.qobuz.com/album/w60n5gtrc242j"
+    },
+    otherLinks: [{ label: "Listen Everywhere", url: "https://materia.to/AzaleaTownPS" }],
+    tracklist: [{ trackId: "local:azalea-town-2026" }]
+  },
+  {
     slug: "radio-tower-occupied",
     title: "Radio Tower Occupied! (From \"Pokémon HeartGold & SoulSilver\")",
     subtitle: "",
