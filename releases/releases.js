@@ -93,13 +93,7 @@
     return { y, m, d };
   }
 
-  function dateMs(s) {
-    const p = parseReleaseDate(s);
-    return p ? new Date(p.y, p.m - 1, p.d || 1).getTime() : 0;
-  }
-
-  function formatReleaseDate(s) {
-    const p = parseReleaseDate(s);
+  function formatReleaseDate(p) {
     if (!p) return '';
     const month = MONTHS[p.m - 1] || '';
     return p.d ? `${month} ${p.d}, ${p.y}` : `${month} ${p.y}`;
@@ -115,20 +109,23 @@
     return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   })();
 
-  function buildDerived(rel) {
+  function buildDerived(rel, parsedDate, tracks, trackIds) {
+    const dateLabel = formatReleaseDate(parsedDate);
     const haystack = [
       rel.title, rel.subtitle, rel.type, rel.description, rel.upc, rel.slug,
-      rel.releaseDate, formatReleaseDate(rel.releaseDate),
+      rel.releaseDate, dateLabel,
       (rel.tags || []).join(' '),
-      (rel.tracks || []).map((t) =>
+      tracks.map((t) =>
         t.title + ' ' + (t.isrc || '') + ' ' + (t.artists || []).join(' ')).join(' ')
     ].join(' ').toLowerCase();
-    const parsedDate = parseReleaseDate(rel.releaseDate);
-    const relDateMs = parsedDate ? dateMs(rel.releaseDate) : 0;
+    const dateMs = parsedDate ? new Date(parsedDate.y, parsedDate.m - 1, parsedDate.d || 1).getTime() : 0;
     return {
       ...rel,
-      dateMs: relDateMs,
-      isReleased: Boolean(parsedDate) && relDateMs <= TODAY_MS,
+      tracks,
+      trackIds,
+      dateLabel,
+      dateMs,
+      isReleased: Boolean(parsedDate) && dateMs <= TODAY_MS,
       searchHaystack: haystack
     };
   }
@@ -164,10 +161,13 @@
       catalogErrors.push(`Release ${releaseSlug} references missing track ${ref.trackId}.`);
       return null;
     }
+    const overridesTitle = Object.prototype.hasOwnProperty.call(ref, 'title');
+    const overridesDuration = Object.prototype.hasOwnProperty.call(ref, 'duration');
+    if (!overridesTitle && !overridesDuration) return canonical;
     return {
       ...canonical,
-      title: Object.prototype.hasOwnProperty.call(ref, 'title') ? ref.title : canonical.title,
-      duration: Object.prototype.hasOwnProperty.call(ref, 'duration') ? ref.duration : canonical.duration
+      title: overridesTitle ? ref.title : canonical.title,
+      duration: overridesDuration ? ref.duration : canonical.duration
     };
   }
 
@@ -179,7 +179,8 @@
       catalogErrors.push('A release is missing its slug.');
       return [];
     }
-    if (!parseReleaseDate(rel.releaseDate)) {
+    const parsedDate = parseReleaseDate(rel.releaseDate);
+    if (!parsedDate) {
       catalogErrors.push(`Release ${rel.slug} has invalid releaseDate "${rel.releaseDate}".`);
     }
     if (seenSlugs.has(rel.slug)) {
@@ -208,7 +209,7 @@
       const track = resolveTrackReference(ref, rel.slug);
       if (track) tracks.push(track);
     }
-    return [buildDerived({ ...rel, tracks, trackIds })];
+    return [buildDerived(rel, parsedDate, tracks, trackIds)];
   });
 
   if (catalogErrors.length) {
@@ -477,10 +478,25 @@
   }
 
   let artObserver = null;
+  const observedArtTargets = new Set();
+
+  function unobserveArtTarget(target) {
+    if (!artObserver || !observedArtTargets.delete(target)) return;
+    artObserver.unobserve(target);
+  }
+
+  function pruneArtTargets() {
+    if (!artObserver) return;
+    for (const target of observedArtTargets) {
+      if (!grid.contains(target)) unobserveArtTarget(target);
+    }
+  }
+
   function applyArtLazy(el, rel) {
     if (!rel.artwork) return;
     const layer = el.querySelector('.tile-art');
     if (layer.hasAttribute('src')) {
+      unobserveArtTarget(el);
       if (layer.complete && layer.naturalWidth) layer.classList.add('is-loaded');
       return;
     }
@@ -491,14 +507,17 @@
     if (!artObserver) {
       artObserver = new IntersectionObserver((entries) => {
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
+          if (!entry.isIntersecting || !entry.target.isConnected) continue;
           revealArt(entry.target.querySelector('.tile-art'), entry.target._release);
-          artObserver.unobserve(entry.target);
+          unobserveArtTarget(entry.target);
         }
       }, { rootMargin: '400px' });
     }
     el._release = rel;
-    artObserver.observe(el);
+    if (!observedArtTargets.has(el)) {
+      observedArtTargets.add(el);
+      artObserver.observe(el);
+    }
   }
 
   function trackCountText(rel) {
@@ -517,7 +536,8 @@
   const sortSel = document.getElementById('sortSel');
 
   const state = { q: '', sort: 'newest' };
-  const cardCache = new Map();
+  const primaryCards = new Map();
+  const railCards = new Map();
   const sortedLists = new Map();
   let renderedState = '';
 
@@ -528,45 +548,37 @@
     title: compareByTitle
   };
 
-  function match(rel) {
-    if (state.q && !rel.searchHaystack.includes(state.q)) return false;
-    return true;
-  }
-
-  function releaseCard(rel, variant) {
-    const key = `${variant || 'grid'}:${rel.slug}`;
-    const cached = cardCache.get(key);
-    if (cached) {
-      applyArtLazy(cached.querySelector('.tile-cover'), rel);
-      return cached;
-    }
-    const a = document.createElement('a');
-    a.className = 'release-tile' + (rel.type === 'Album' ? ' release-tile--album' : '');
-    a.href = releaseHref(rel.slug);
-    a.dataset.motionKey = rel.slug;
-
-    const meta = [rel.type, formatReleaseDate(rel.releaseDate), trackCountText(rel)]
+  function releaseCardMarkup(rel) {
+    const classes = 'release-tile' + (rel.type === 'Album' ? ' release-tile--album' : '');
+    const meta = [rel.type, rel.dateLabel, trackCountText(rel)]
       .filter(Boolean).map(escapeHTML).join(' &middot; ');
 
     const host = (rel.includedIn || [])[0] || null;
-    a.innerHTML = `
+    return `<a class="${classes}" href="${escapeHTML(releaseHref(rel.slug))}" data-motion-key="${escapeHTML(rel.slug)}">
       <div class="tile-cover" aria-hidden="true"><span class="tile-art mo-fade"></span></div>
       <div class="rinfo">
         <div class="rname">${escapeHTML(rel.title)}</div>
         ${rel.subtitle ? `<div class="rsub">${escapeHTML(rel.subtitle)}</div>` : ''}
         <div class="rmeta">${meta}</div>
         ${host ? `<div class="rcomp" title="Included in ${escapeHTML(host.title)}">Included in ${escapeHTML(host.title)}</div>` : ''}
-      </div>`;
-
-    applyArtLazy(a.querySelector('.tile-cover'), rel);
-    cardCache.set(key, a);
-    return a;
+      </div></a>`;
   }
 
   function tileGrid(list, variant) {
     const g = document.createElement('div');
     g.className = 'rgrid' + (variant ? ` ${variant}` : '');
-    for (const rel of list) g.appendChild(releaseCard(rel, variant));
+    const cache = variant ? railCards : primaryCards;
+    const missing = list.filter((rel) => !cache.has(rel.slug));
+    // Parse new cards together. Cached cards retain their artwork and motion state.
+    if (missing.length) {
+      g.innerHTML = missing.map(releaseCardMarkup).join('');
+      for (const card of g.children) cache.set(card.dataset.motionKey, card);
+    }
+    for (const rel of list) {
+      const card = cache.get(rel.slug);
+      if (missing.length !== list.length) g.appendChild(card);
+      applyArtLazy(card.firstElementChild, rel);
+    }
     return g;
   }
 
@@ -624,13 +636,11 @@
     return head;
   }
 
-  function primaryTiles() {
-    return Array.from(grid.querySelectorAll('.rgrid:not(.rgrid--rail) .release-tile'));
-  }
-
   function visiblePrimaryTiles() {
     const visible = [];
-    for (const tile of primaryTiles()) {
+    const primaryGrid = grid.lastElementChild;
+    if (!primaryGrid || !primaryGrid.classList.contains('rgrid')) return visible;
+    for (const tile of primaryGrid.children) {
       const rect = tile.getBoundingClientRect();
       // Grid rows are in document order. Stop once below the viewport instead
       // of measuring every remaining cover in the archive.
@@ -671,7 +681,7 @@
     trackGridMotion(animation, () => clone.remove());
   }
 
-  function captureGridMotion(nextKeys) {
+  function captureGridMotion(filteredList) {
     const oldRects = new Map();
     const visible = [];
     if (hasRendered && !REDUCED.matches) {
@@ -683,11 +693,12 @@
     clearGridMotions();
     if (!hasRendered || REDUCED.matches) return oldRects;
 
+    const nextKeys = filteredList && new Set(filteredList.map((rel) => rel.slug));
     const timing = gridTiming();
     for (const { tile, rect, opacity } of visible) {
       const key = tile.dataset.motionKey;
       oldRects.set(key, { rect, opacity });
-      if (!nextKeys.has(key)) addExitClone(tile, rect, opacity, timing);
+      if (nextKeys && !nextKeys.has(key)) addExitClone(tile, rect, opacity, timing);
     }
     return oldRects;
   }
@@ -736,16 +747,13 @@
     if (railObserver) { railObserver.disconnect(); railObserver = null; }
     const sorter = SORTERS[state.sort] || SORTERS.newest;
     if (!sortedLists.has(state.sort)) sortedLists.set(state.sort, VISIBLE_DB.slice().sort(sorter));
-    const list = sortedLists.get(state.sort).filter(match);
-    const nextKeys = new Set(list.map((rel) => rel.slug));
-    const oldRects = captureGridMotion(nextKeys);
+    const sorted = sortedLists.get(state.sort);
+    const filtered = state.q ? sorted.filter((rel) => rel.searchHaystack.includes(state.q)) : null;
+    const list = filtered || sorted;
+    const oldRects = captureGridMotion(filtered);
 
     countEl.textContent = list.length === 1 ? '1 release' : `${list.length} releases`;
     grid.removeAttribute('aria-busy');
-
-    // Re-rendering (e.g. on every search keystroke) discards the old tiles;
-    // drop the observer watching them so it doesn't keep growing forever.
-    if (artObserver) { artObserver.disconnect(); artObserver = null; }
 
     grid.replaceChildren();
     if (!list.length) {
@@ -755,6 +763,7 @@
         ? 'No releases match the selected filters.'
         : 'Unable to load release data. Please refresh the page.';
       grid.appendChild(p);
+      pruneArtTargets();
       hasRendered = true;
       return;
     }
@@ -775,6 +784,9 @@
     } else {
       grid.appendChild(tileGrid(list));
     }
+    // Keep the observer across filter renders. Its targets are cached tile
+    // covers, so only covers that left the current grid need to be unobserved.
+    pruneArtTargets();
     animateGridIn(oldRects);
     hasRendered = true;
   }
@@ -795,24 +807,32 @@
      detail page (back link, or browser back without bfcache). Fresh visits
      via the nav ignore the stash and start at the top. */
   const LIST_STATE_KEY = 'pokestir-releases-list-state';
+  let stillCover = null;
+  let transitionCover = null;
+
+  function releaseSnapshotPose() {
+    if (!stillCover) return;
+    stillCover.classList.remove('is-transition-still');
+    stillCover = null;
+  }
 
   /* Capture the cover at rest, independent of hover/press timing. The pose is
      released on arrival and on renewed interaction if navigation was cancelled. */
   function stillTransitionArt(tile) {
     const cover = tile.querySelector('.tile-cover');
     if (!cover) return;
+    if (cover !== stillCover) releaseSnapshotPose();
     tile.classList.remove('is-pressed', 'is-released');
     cover.getAnimations().forEach((a) => a.cancel());
+    stillCover = cover;
     cover.classList.add('is-transition-still');
     void cover.offsetWidth;
   }
 
   function markTransitionArt(tile) {
-    for (const cover of grid.querySelectorAll('.tile-cover.is-transition-art')) {
-      cover.classList.remove('is-transition-art');
-    }
-    const cover = tile && tile.querySelector('.tile-cover');
-    if (cover) cover.classList.add('is-transition-art');
+    transitionCover?.classList.remove('is-transition-art');
+    transitionCover = tile.querySelector('.tile-cover');
+    transitionCover?.classList.add('is-transition-art');
   }
 
   function saveListState(tile) {
@@ -860,10 +880,9 @@
     void grid.offsetHeight;
     window.scrollTo({ top: saved.y || 0, behavior: 'instant' });
     if (saved.artSlug) {
-      const target = Array.from(grid.querySelectorAll('.release-tile')).find((tile) =>
-        tile.dataset.motionKey === saved.artSlug &&
-        Boolean(tile.closest('.rgrid--rail')) === Boolean(saved.artRail));
-      if (target && nearViewport(target.getBoundingClientRect())) {
+      const cache = saved.artRail ? railCards : primaryCards;
+      const target = cache.get(saved.artSlug);
+      if (target && grid.contains(target) && nearViewport(target.getBoundingClientRect())) {
         // The return snapshot is taken before lazy-image observers run. Paint
         // the selected cover now, using the same URL as the detail page.
         const rel = VISIBLE_DB.find((r) => r.slug === saved.artSlug);
@@ -892,9 +911,6 @@
   }
 
   function initList() {
-    const releaseSnapshotPose = () => {
-      grid.querySelectorAll('.is-transition-still').forEach((cover) => cover.classList.remove('is-transition-still'));
-    };
     // A cached archive retains the snapshot-only class from the click that
     // left it. Release that pose after arrival so hover works on browser Back.
     addEventListener('pagereveal', (event) => {
@@ -1160,7 +1176,7 @@
 
     document.title = `Pokestir - ${rel.title}`;
 
-    const facts = [rel.type, formatReleaseDate(rel.releaseDate), trackCountText(rel)]
+    const facts = [rel.type, rel.dateLabel, trackCountText(rel)]
       .filter(Boolean).map(escapeHTML).join(' &middot; ');
 
     const host = (rel.includedIn || [])[0] || null;

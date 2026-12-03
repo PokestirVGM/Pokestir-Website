@@ -39,7 +39,6 @@
        latin subset is listed; nothing in the catalog needs latin-ext, so
        preloading that one too would spend a request on a file no page uses. -->
   <link rel="preload" as="font" type="font/woff2" href="../fonts/lato-700-latin.woff2" crossorigin>
-  <link rel="preload" as="fetch" href="gear-software.csv" crossorigin>
   <link rel="stylesheet" href="../style.min.css">
   <link rel="stylesheet" href="gear.min.css">
   <!-- The catalog is a serial dependency without this: the browser cannot know
@@ -75,7 +74,7 @@
   </nav>
 
   <main class="wrap" role="main" id="main">
-    <h1 class="page-title">Software &amp; Gear <span class="muted" id="count"></span></h1>
+    <h1 class="page-title">Software &amp; Gear <span class="muted" id="count" aria-live="polite" aria-atomic="true"></span></h1>
 
     <div class="controls">
       <div class="search">
@@ -91,22 +90,19 @@
       <button class="btn btn-clear" id="clear" type="button">Clear</button>
     </div>
 
-    <!-- Favorites sits on the category row but deliberately OUTSIDE #catpills.
-         gear.js rebuilds that row with replaceChildren() on every category
-         click, so a control placed inside it would be destroyed; it is also the
-         container the travelling pill clones and measures against. -->
+    <!-- Favorites is independent of the category buttons measured by the travelling pill. -->
     <div id="categoriesWrap">
-      <div class="muted filter-label">Categories</div>
+      <div class="muted filter-label" id="category-label">Categories</div>
       <div class="pill-row">
-        <div class="pillbar" id="catpills"></div>
+        <div class="pillbar" id="catpills" role="group" aria-labelledby="category-label"></div>
         <button class="pill fav-pill" id="favOnly" type="button" aria-pressed="false"><svg class="fav-ic" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg><span>Favorites</span></button>
       </div>
     </div>
 
     <div id="subtagsWrap" aria-hidden="true">
       <div class="subtags-inner mo-fade">
-        <div class="muted filter-label">Tags</div>
-        <div class="pillbar" id="subtags"></div>
+        <div class="muted filter-label" id="subtags-label">Tags</div>
+        <div class="pillbar" id="subtags" role="group" aria-labelledby="subtags-label"></div>
       </div>
     </div>
 

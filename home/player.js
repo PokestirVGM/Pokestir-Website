@@ -76,7 +76,10 @@
     covers.querySelectorAll('.lt-cover img').forEach((img) => {
       const done = () => img.classList.add('is-loaded');
       if (img.complete) done();
-      else { img.addEventListener('load', done); img.addEventListener('error', done); }
+      else {
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+      }
     });
   }
 
@@ -101,8 +104,11 @@
 
     let currentIdx = -1;
     let pendingCopy = null;
+    let playbackFailed = false;
     const selectedTags = new Set();
-    let filtered = TRACKS.slice();
+    const trackIndexes = TRACKS.map((_, index) => index);
+    const trackRows = [];
+    let filtered = trackIndexes;
 
     const allTags = [...new Set(TRACKS.flatMap((t) => t.tags))].sort();
 
@@ -126,7 +132,7 @@
 
     // Position of the current track within the filtered list (-1 if filtered out).
     function filteredPos() {
-      return filtered.findIndex((t) => TRACKS.indexOf(t) === currentIdx);
+      return filtered.indexOf(currentIdx);
     }
 
     function showPlayIcon() {
@@ -149,7 +155,11 @@
       allBtn.className = 'pill' + (selectedTags.size === 0 ? ' active' : '');
       allBtn.textContent = 'All';
       allBtn.setAttribute('aria-pressed', 'true');
-      allBtn.addEventListener('click', () => { selectedTags.clear(); applyFilter(); });
+      allBtn.addEventListener('click', () => {
+        if (!selectedTags.size) return;
+        selectedTags.clear();
+        applyFilter();
+      });
       chipsEl.appendChild(allBtn);
       allTags.forEach((tag) => {
         const btn = document.createElement('button');
@@ -167,52 +177,73 @@
     }
 
     function applyFilter() {
-      filtered = selectedTags.size === 0
-        ? TRACKS.slice()
-        : TRACKS.filter((t) => [...selectedTags].every((tag) => t.tags.includes(tag)));
+      const tags = [...selectedTags];
+      filtered = tags.length === 0
+        ? trackIndexes
+        : trackIndexes.filter((index) => tags.every((tag) => TRACKS[index].tags.includes(tag)));
       renderChips();
       renderList();
     }
 
+    function trackRow(index) {
+      if (trackRows[index]) return trackRows[index];
+      const track = TRACKS[index];
+      const row = document.createElement('li');
+      row.setAttribute('role', 'option');
+      row.dataset.idx = String(index);
+      row.innerHTML = `
+        <div class="mw-item-info">
+          <div class="mw-item-title">${escapeHTML(track.title)}</div>
+          <div class="mw-item-meta">${escapeHTML(track.tags.join(' · '))}</div>
+        </div>
+        ${track.duration ? `<span class="mw-item-dur">${escapeHTML(track.duration)}</span>` : ''}
+      `;
+      trackRows[index] = row;
+      return row;
+    }
+
     function renderList() {
-      listEl.innerHTML = '';
       if (!filtered.length) {
         const li = document.createElement('li');
         li.className = 'mw-empty';
         li.textContent = 'No tracks match the selected tags.';
-        listEl.appendChild(li);
+        listEl.replaceChildren(li);
         return;
       }
-      const selectedVisible = filtered.some((track) => TRACKS.indexOf(track) === currentIdx);
-      filtered.forEach((track, position) => {
-        const idx = TRACKS.indexOf(track);
-        const li = document.createElement('li');
-        li.setAttribute('role', 'option');
-        li.setAttribute('aria-selected', String(idx === currentIdx));
-        li.setAttribute('tabindex', (idx === currentIdx || (!selectedVisible && position === 0)) ? '0' : '-1');
-        li.dataset.idx = String(idx);   // lets syncSelection find rows without a rebuild
-        li.innerHTML = `
-          <div class="mw-item-info">
-            <div class="mw-item-title">${escapeHTML(track.title)}</div>
-            <div class="mw-item-meta">${escapeHTML(track.tags.join(' · '))}</div>
-          </div>
-          ${track.duration ? `<span class="mw-item-dur">${escapeHTML(track.duration)}</span>` : ''}
-        `;
-        li.addEventListener('click', () => play(idx));
-        li.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(idx); }
-          const target = e.key === 'ArrowDown' ? Math.min(position + 1, filtered.length - 1)
-            : e.key === 'ArrowUp' ? Math.max(position - 1, 0)
-            : e.key === 'Home' ? 0 : e.key === 'End' ? filtered.length - 1 : -1;
-          if (target < 0) return;
-          e.preventDefault();
-          li.tabIndex = -1;
-          listEl.children[target].tabIndex = 0;
-          listEl.children[target].focus();
-        });
-        listEl.appendChild(li);
+      const tabStop = filtered.includes(currentIdx) ? currentIdx : filtered[0];
+      const rows = document.createDocumentFragment();
+      filtered.forEach((idx) => {
+        const row = trackRow(idx);
+        row.setAttribute('aria-selected', String(idx === currentIdx));
+        row.tabIndex = idx === tabStop ? 0 : -1;
+        rows.appendChild(row);
       });
+      listEl.replaceChildren(rows);
     }
+
+    listEl.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-idx]');
+      if (row) play(Number(row.dataset.idx));
+    });
+
+    listEl.addEventListener('keydown', (e) => {
+      const row = e.target.closest('[data-idx]');
+      if (!row) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        play(Number(row.dataset.idx));
+        return;
+      }
+      const target = e.key === 'ArrowDown' ? row.nextElementSibling || row
+        : e.key === 'ArrowUp' ? row.previousElementSibling || row
+        : e.key === 'Home' ? listEl.firstElementChild
+        : e.key === 'End' ? listEl.lastElementChild : null;
+      if (!target) return;
+      e.preventDefault();
+      row.tabIndex = -1;
+      target.tabIndex = 0;
+      target.focus();
+    });
 
     /* Selecting a track used to call renderList(), which rebuilt every row from
        scratch. That destroyed and recreated the element whose highlight was
@@ -220,11 +251,27 @@
        selection blinked from one row to another. Moving the attribute on the
        existing rows is both cheaper and the only way it can animate. */
     function syncSelection() {
+      const focused = document.activeElement;
+      const tabStop = focused?.parentElement === listEl ? Number(focused.dataset.idx) : currentIdx;
+      let activeRow = null;
       for (const li of listEl.children) {
         if (li.dataset.idx === undefined) continue;   // the .mw-empty placeholder
-        li.setAttribute('aria-selected', String(Number(li.dataset.idx) === currentIdx));
-        li.tabIndex = Number(li.dataset.idx) === currentIdx ? 0 : -1;
+        const idx = Number(li.dataset.idx);
+        const selected = String(idx === currentIdx);
+        if (li.getAttribute('aria-selected') !== selected) li.setAttribute('aria-selected', selected);
+        const nextTabIndex = idx === tabStop ? 0 : -1;
+        if (li.tabIndex !== nextTabIndex) li.tabIndex = nextTabIndex;
+        if (idx === currentIdx) activeRow = li;
       }
+      return activeRow;
+    }
+
+    function revealTrack(row) {
+      const listTop = listEl.getBoundingClientRect().top + listEl.clientTop;
+      const listBottom = listTop + listEl.clientHeight;
+      const { top, bottom } = row.getBoundingClientRect();
+      if (top < listTop) listEl.scrollBy({ top: top - listTop, behavior: scrollBehavior() });
+      else if (bottom > listBottom) listEl.scrollBy({ top: bottom - listBottom, behavior: scrollBehavior() });
     }
 
     function paintTrackCopy(track) {
@@ -237,18 +284,44 @@
        changes only replace pendingCopy so the in-flight fade stays reversible. */
     function swapTrackCopy(track) {
       pendingCopy = track;
-      if (!infoEl.classList.contains('is-copy-swapping')) {
-        infoEl.classList.add('is-copy-swapping');
-      }
+      // A skip just as the old fade ends can arrive while the copy is still
+      // transparent. Swap immediately if there's no opacity left to animate.
+      if (document.hidden || getComputedStyle(titleEl).opacity === '0') finishTrackCopy();
+      else infoEl.classList.add('is-copy-swapping');
     }
 
-    titleEl.addEventListener('transitionend', (e) => {
-      if (e.propertyName !== 'opacity' || !infoEl.classList.contains('is-copy-swapping')) return;
+    function finishTrackCopy() {
       const next = pendingCopy;
       pendingCopy = null;
       if (next) paintTrackCopy(next);
       infoEl.classList.remove('is-copy-swapping');
+    }
+
+    function settleTrackCopy(e) {
+      if (e.propertyName === 'opacity' && pendingCopy) finishTrackCopy();
+    }
+    titleEl.addEventListener('transitionend', settleTrackCopy);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (pendingCopy) finishTrackCopy();
+      } else {
+        syncPosition(false);
+      }
     });
+
+    function showPlaybackError() {
+      playbackFailed = true;
+      finishTrackCopy();
+      titleEl.textContent = 'Unable to play this track';
+      showPlayIcon();
+    }
+
+    function startPlayback() {
+      const source = audio.src;
+      audio.play().catch((error) => {
+        if (error.name !== 'AbortError' && audio.src === source) showPlaybackError();
+      });
+    }
 
     function play(idx) {
       const track = TRACKS[idx];
@@ -256,9 +329,12 @@
       const changed = idx !== currentIdx;
       currentIdx = idx;
       audio.src = track.src;
-      audio.play().catch(() => {});
-      if (changed) swapTrackCopy(track);
+      if (playbackFailed) paintTrackCopy(track);
+      else if (changed) swapTrackCopy(track);
+      playbackFailed = false;
+      startPlayback();
       seekEl.value = 0;
+      seekEl.setAttribute('aria-valuetext', '0:00');
       /* Drop the previous track's scale with it. `max` used to survive the
          change and only be replaced once the new metadata arrived, so a drag in
          that window mapped the thumb against the wrong song's length: measured
@@ -269,12 +345,9 @@
       setPct('0%', false);   // a new track restarts the fill, it doesn't rewind it
       curEl.textContent = '0:00';
       durEl.textContent = track.duration || '0:00';
-      syncSelection();
-      const active = listEl.querySelector('[aria-selected="true"]');
-      /* The list is its own scroller, so the page-level `scroll-behavior: smooth`
-         doesn't reach it and this was a hard jump. Auto-advance between tracks
-         moves the highlight on its own, and a jump there reads as a glitch. */
-      if (active) active.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
+      const active = syncSelection();
+      // Auto-advance can reveal the next row without moving the whole page.
+      if (active) revealTrack(active);
     }
 
     /* `timeupdate` only fires about four times a second, so writing --pct
@@ -310,7 +383,7 @@
        never arrived at all. Both events run the same sync now. */
     function syncDuration() {
       const total = audio.duration;
-      if (!isFinite(total) || total <= 0) return;
+      if (!isFinite(total) || total <= 0 || Number(seekEl.max) === total) return;
       seekEl.max = total;
       durEl.textContent = fmt(total);
       if (!scrubbing) setPct(Math.min(100, audio.currentTime / total * 100) + '%', false);
@@ -318,15 +391,23 @@
     audio.addEventListener('loadedmetadata', syncDuration);
     audio.addEventListener('durationchange', syncDuration);
 
-    audio.addEventListener('timeupdate', () => {
+    function syncPosition(glide) {
       const total = audio.duration;
       if (!isFinite(total) || total <= 0) return;
       if (!scrubbing) {
         seekEl.value = audio.currentTime;
         // A revised duration can leave currentTime slightly past the end.
-        setPct(Math.min(100, audio.currentTime / total * 100) + '%', true);
+        setPct(Math.min(100, audio.currentTime / total * 100) + '%', glide);
       }
-      curEl.textContent = fmt(audio.currentTime);
+      const time = fmt(audio.currentTime);
+      if (curEl.textContent !== time) {
+        curEl.textContent = time;
+        seekEl.setAttribute('aria-valuetext', time);
+      }
+    }
+
+    audio.addEventListener('timeupdate', () => {
+      if (!document.hidden) syncPosition(true);
     });
 
     audio.addEventListener('play', () => {
@@ -335,10 +416,11 @@
     });
 
     audio.addEventListener('pause', showPlayIcon);
+    audio.addEventListener('error', showPlaybackError);
 
     audio.addEventListener('ended', () => {
       const i = filteredPos();
-      if (i >= 0 && i + 1 < filtered.length) play(TRACKS.indexOf(filtered[i + 1]));
+      if (i >= 0 && i + 1 < filtered.length) play(filtered[i + 1]);
       else showPlayIcon();
     });
 
@@ -366,28 +448,30 @@
       // left behind.
       if (!isFinite(total) || total <= 0) return;
       audio.currentTime = seekEl.value;
+      seekEl.setAttribute('aria-valuetext', fmt(Number(seekEl.value)));
       setPct((seekEl.value / total * 100) + '%', false);
     });
 
     playBtn.addEventListener('click', () => {
       if (currentIdx === -1) {
-        if (filtered.length) play(TRACKS.indexOf(filtered[0]));
+        if (filtered.length) play(filtered[0]);
         return;
       }
-      if (audio.paused) audio.play().catch(() => {});
+      if (playbackFailed) play(currentIdx);
+      else if (audio.paused) startPlayback();
       else audio.pause();
     });
 
     prevBtn.addEventListener('click', () => {
       if (audio.currentTime > 3) { audio.currentTime = 0; return; }
       const i = filteredPos();
-      if (i > 0) play(TRACKS.indexOf(filtered[i - 1]));
+      if (i > 0) play(filtered[i - 1]);
     });
 
     nextBtn.addEventListener('click', () => {
       const i = filteredPos();
       // If a filter hides the current track, Next starts the visible list.
-      if (i + 1 < filtered.length) play(TRACKS.indexOf(filtered[i + 1]));
+      if (i + 1 < filtered.length) play(filtered[i + 1]);
     });
 
     renderChips();

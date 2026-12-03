@@ -96,6 +96,19 @@ function assertValidReleaseDates(RELEASES) {
   });
 }
 
+function assertValidReleaseSlugs(RELEASES) {
+  const seen = new Set();
+  RELEASES.forEach((rel) => {
+    if (!rel || rel.slug == null || rel.slug === '') return;
+    const label = `Release ${String(rel.slug)}`;
+    if (typeof rel.slug !== 'string' || !/^[a-z0-9-]+$/.test(rel.slug)) {
+      throw new Error(`${label}: slug must contain only lowercase letters, numbers, and hyphens.`);
+    }
+    if (seen.has(rel.slug)) throw new Error(`${label}: duplicate slug.`);
+    seen.add(rel.slug);
+  });
+}
+
 /* The same muted facts line the page itself shows: "Single · March 3, 2024 · 5 tracks". */
 function factsLine(rel) {
   const n = (rel.tracklist || []).length;
@@ -508,6 +521,7 @@ ${locs.map((loc) => `  <url><loc>${loc}</loc></url>`).join('\n')}
 function buildAll(RELEASES, TRACKS, todayMs, indexHtml) {
   // Fail before producing a file list: the CLI writes these outputs and
   // removes obsolete pages only after buildAll succeeds.
+  assertValidReleaseSlugs(RELEASES);
   assertValidReleaseDates(RELEASES);
   const released = RELEASES.filter((rel) => rel.slug && isReleased(rel, todayMs))
     .slice()

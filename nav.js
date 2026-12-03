@@ -429,8 +429,12 @@
 
   // Expose the measured nav height as --nav-h so CSS can position elements
   // directly below it (mobile dropdown menu, sticky filter bars).
+  let navHeight;
   function setNavHeight() {
-    document.documentElement.style.setProperty('--nav-h', siteNav.offsetHeight + 'px');
+    const height = siteNav.offsetHeight;
+    if (height === navHeight) return;
+    navHeight = height;
+    document.documentElement.style.setProperty('--nav-h', height + 'px');
   }
   setNavHeight();
   new ResizeObserver(setNavHeight).observe(siteNav);
@@ -687,12 +691,18 @@
 
   placeMenu();
   arrive();
-  mobile.addEventListener('change', () => { placeMenu(); pill.update({ travel: false }); });
+  setOpen(false);
+  mobile.addEventListener('change', () => {
+    placeMenu();
+    setOpen(false);
+    pill.update({ travel: false });
+  });
   // Widths shift with the viewport, and web fonts land after first paint.
   new ResizeObserver(() => pill.update({ travel: false })).observe(menu);
 
   function setOpen(open) {
     menu.classList.toggle('is-open', open);
+    menu.inert = mobile.matches && !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
   }
@@ -718,6 +728,12 @@
   // Close when clicking outside both the nav bar and the (possibly detached) menu.
   document.addEventListener('click', (e) => {
     if (menu.classList.contains('is-open') && !e.target.closest('.site-nav') && !menu.contains(e.target)) {
+      setOpen(false);
+    }
+  });
+
+  document.addEventListener('focusin', (e) => {
+    if (mobile.matches && menu.classList.contains('is-open') && !siteNav.contains(e.target) && !menu.contains(e.target)) {
       setOpen(false);
     }
   });
@@ -750,46 +766,39 @@
      Skip the flag entirely there rather than relying on a cleanup that cannot
      run. */
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const pressed = new Set();
+  const releasing = new WeakMap();
 
   function pressOn(el) {
     if (!el) return;
+    pressed.add(el);
+    releasing.delete(el);
     el.classList.remove('is-released');
     el.classList.add('is-pressed');
   }
   function pressOff(el, rebound) {
-    if (!el || !el.classList.contains('is-pressed')) return;
+    if (!pressed.delete(el)) return;
     el.classList.remove('is-pressed');
     if (!rebound || reducedMotion.matches) return;
     el.classList.add('is-released');
 
-    /* Cleared when the rebound actually finishes, whatever it happens to be
-       and however many animations it runs. This used to listen for an
-       animation name ending in "unsquash", which quietly required every
-       pressable to own a keyframe named that way: anything added without one
-       would have kept `is-released` forever. Reading the element's own
-       animations asks the question directly instead.
-
-       The reflow is load-bearing. The class was added on the line above and
-       its animations do not exist until style has been recalculated, so
-       without it a real rebound can read as no animation at all.
-
-       `subtree` is load-bearing too: a release tile carries `is-released`
-       itself but runs the rebound on its `.tile-cover` child, so asking only
-       the element returns nothing and the flag is dropped before the animation
-       it was meant to outlive has even started. Endless animations are
-       excluded, or an ambient loop anywhere underneath would hold the flag
-       forever. */
-    void el.offsetWidth;
-    const rebounds = el.getAnimations({ subtree: true }).filter((a) => {
-      const timing = a.effect && a.effect.getComputedTiming();
-      return timing && timing.endTime !== Infinity;
-    });
+    // Rebounds are finite keyframe animations on the pressed element. Reading
+    // those animations updates their style without measuring layout or walking
+    // the descendants, which can include artwork and other animations.
+    const rebounds = el.getAnimations().filter((animation) =>
+      typeof animation.animationName === 'string' && Number.isFinite(animation.effect?.getComputedTiming().endTime)
+    );
     if (!rebounds.length) {
       el.classList.remove('is-released');
       return;
     }
+    releasing.set(el, rebounds);
     Promise.allSettled(rebounds.map((a) => a.finished))
-      .then(() => el.classList.remove('is-released'));
+      .then(() => {
+        if (releasing.get(el) !== rebounds) return;
+        releasing.delete(el);
+        el.classList.remove('is-released');
+      });
   }
 
   document.addEventListener('pointerdown', (e) => {
@@ -798,11 +807,12 @@
   });
   // Release anywhere: dragging off a control still has to end its pressed state.
   document.addEventListener('pointerup', (e) => {
+    if (!pressed.size) return;
     const el = e.target.closest(PRESSABLE);
-    document.querySelectorAll('.is-pressed').forEach((p) => pressOff(p, p === el));
+    for (const control of pressed) pressOff(control, control === el);
   });
   document.addEventListener('pointercancel', () => {
-    document.querySelectorAll('.is-pressed').forEach((p) => pressOff(p, false));
+    for (const control of pressed) pressOff(control, false);
   });
 
   /* Keyboard activation deserves the same gesture. Space and Enter are what
@@ -823,10 +833,6 @@
     pressOff(el, false);
   }, true);
 
-  // Two animations run on release; clear the flag after the longer one.
-  document.addEventListener('animationend', (e) => {
-    if (/unsquash$/.test(e.animationName)) e.target.classList.remove('is-released');
-  });
 }());
 
 /* The animated card edge is paint bound. Keep the signature motion on cards
@@ -868,25 +874,25 @@
   function stopCardObserver() {
     if (cardObserver) cardObserver.disconnect();
     cardObserver = null;
-    document.querySelectorAll('.card').forEach((card) => {
+    document.querySelectorAll('.card.is-slidebar-active').forEach((card) => {
       card.classList.remove('is-slidebar-active');
     });
   }
 
-  const cardMutations = new MutationObserver((records) => {
-    records.forEach((record) => {
-      // Gear cards have no ambient edge, including when a filter replaces a
-      // whole page of them. Skip their subtree rather than scanning every card
-      // and its descendants just to discard it in observeCard().
-      if (record.target instanceof Element && record.target.closest('#grid')) return;
-      record.removedNodes.forEach((node) => {
-        if (!cardObserver) return;
-        cardsWithin(node).forEach((card) => cardObserver.unobserve(card));
+  // The release fallback can inject an animated card after load. All other
+  // animated cards are in the initial markup, so observe only this container.
+  const detail = document.getElementById('detailView');
+  if (detail) {
+    const cardMutations = new MutationObserver((records) => {
+      records.forEach((record) => {
+        if (cardObserver) record.removedNodes.forEach((node) => {
+          cardsWithin(node).forEach((card) => cardObserver.unobserve(card));
+        });
+        record.addedNodes.forEach((node) => cardsWithin(node).forEach(observeCard));
       });
-      record.addedNodes.forEach((node) => cardsWithin(node).forEach(observeCard));
     });
-  });
-  cardMutations.observe(document.querySelector('main') || document.body, { childList: true, subtree: true });
+    cardMutations.observe(detail, { childList: true });
+  }
 
   startCardObserver();
   reduced.addEventListener('change', () => {

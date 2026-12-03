@@ -248,11 +248,11 @@
     <section class="card" id="mywork" aria-label="Music Player">
       <div class="mw-player">
         <div class="mw-info">
-          <div class="mw-title mo-fade" id="mwTitle">Select a track to begin</div>
+          <div class="mw-title mo-fade" id="mwTitle" aria-live="polite">Select a track to begin</div>
           <div class="mw-ptags mo-fade" id="mwPtags"></div>
           <div class="mw-scrubber">
             <span class="mw-time" id="mwCur">0:00</span>
-            <input type="range" class="mw-seek" id="mwSeek" value="0" min="0" max="100" step="0.1" aria-label="Seek">
+            <input type="range" class="mw-seek" id="mwSeek" value="0" min="0" max="0" step="0.1" aria-label="Seek" aria-valuetext="0:00">
             <span class="mw-time" id="mwDur">0:00</span>
           </div>
           <div class="mw-controls">

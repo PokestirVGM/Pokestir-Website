@@ -218,10 +218,9 @@
     return rows;
   }
 
-  // Products are stored as "Vendor — Name". Also tolerates en dashes, plain
-  // hyphens, and "â" (mojibake some spreadsheet exports produce for the em dash).
+  // Accept the current "Vendor: Name" format and separators in older exports.
   function splitVendorAndName(product) {
-    const match = String(product).match(/^(.*?)\s(?:—|–|â|-)\s(.+)$/);
+    const match = String(product).match(/^(.*?)(?::\s+|\s[—–â-]\s)(.+)$/);
     if (!match) return { vendor: "", name: String(product).trim() };
     return { vendor: match[1].trim(), name: match[2].trim() };
   }
@@ -327,9 +326,10 @@
   let catPills = [];
   let categoryPill = null;
 
-  function syncCategoryPills() {
+  function syncCategoryPills(rebuild = false) {
     for (const btn of catPills) setPillState(btn, state.category === btn.dataset.category);
-    if (categoryPill) categoryPill.update();
+    if (rebuild) categoryPill?.rebuild();
+    else categoryPill?.update();
   }
 
   function buildCategoryPills() {
@@ -615,7 +615,9 @@
   }
 
   const onSearchInput = debounce(() => {
-    state.q = qEl.value.trim().toLowerCase();
+    const query = qEl.value.trim().toLowerCase();
+    if (query === state.q) return;
+    state.q = query;
     render();
   }, 200);
 
@@ -643,7 +645,7 @@
     qEl.value = "";
     vendorSel.value = "";
     favOnlyEl.setAttribute("aria-pressed", "false");
-    buildCategoryPills();
+    syncCategoryPills(true);
     buildSubtags();
     render();
   });
