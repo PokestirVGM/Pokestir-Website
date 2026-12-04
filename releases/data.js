@@ -184,6 +184,32 @@ const RELEASES = [
     ]
   },
   {
+    slug: "death-mountain",
+    title: "Death Mountain (From \"The Legend of Zelda: A Link to the Past\") [Arr. for Orchestra by Pokestir]",
+    subtitle: "",
+    type: "Single",
+    releaseDate: "2026-12-04",
+    upc: "810179615024",
+    description: "",
+    tags: ["Zelda", "Arrangement", "Classical"],
+    artwork: "https://cdn-images.dzcdn.net/images/cover/2e5ba5b21d1e2de4f48e136702d4a6bc/1000x1000-000000-80-0-0.jpg",
+    links: {
+      bandcamp: "https://pokestir.bandcamp.com/album/death-mountain-from-the-legend-of-zelda-a-link-to-the-past-arr-for-orchestra-by-pokestir",
+      spotify: "https://open.spotify.com/album/3X4juadg1NCuqnxparXnEj",
+      appleMusic: "https://music.apple.com/us/album/6841169380",
+      youtubeMusic: "https://music.youtube.com/watch?v=RzHdit-FydE",
+      youtube: "https://www.youtube.com/watch?v=JYkHfqj7jmY",
+      pandora: "https://www.pandora.com/artist/pokestir/death-mountain-from-the-legend-of-zelda-a-link-to-the-past-arr-for-orchestra-by-pokestir/AL3wmdZ47gPJPqw",
+      itunes: "https://music.apple.com/us/album/6841169380?app=itunes",
+      deezer: "https://www.deezer.com/album/1159322821",
+      amazonMusic: "https://music.amazon.com/albums/B0HTCWB6M8",
+      tidal: "https://tidal.com/album/583725294",
+      qobuz: "https://www.qobuz.com/us-en/album/death-mountain-from-the-legend-of-zelda-a-link-to-the-past-arr-for-orchestra-by-pokestir-pokestir/fhyjcz4466y2m"
+    },
+    otherLinks: [{ label: "Listen Everywhere", url: "https://materia.to/DeathMountainPS" }],
+    tracklist: [{ trackId: "isrc:QZ6K42602104" }]
+  },
+  {
     slug: "azalea-town-2026",
     title: "Azalea Town (From \"Pokémon HeartGold & SoulSilver\")",
     subtitle: "",

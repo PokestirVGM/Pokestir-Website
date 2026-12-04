@@ -776,6 +776,14 @@ const TRACKS = {
     spotifyTrackId: "4hTTgBqjS2MM5iZsZOgZoM",
     preview: "https://p.scdn.co/mp3-preview/14cb71f5f4790345ef03011fafc06def02ffcdca"
   },
+  "isrc:QZ6K42602104": {
+    title: "Death Mountain (From \"The Legend of Zelda: A Link to the Past\") [Arr. for Orchestra by Pokestir]",
+    isrc: "QZ6K42602104",
+    artists: ["Koji Kondo", "Pokestir"],
+    duration: "2:55",
+    spotifyTrackId: "5DqwOjDxSOKSprGbOTvC92",
+    preview: "https://p.scdn.co/mp3-preview/53e569009a8f9f80ade6f7bc6fd402ebaa670f9d"
+  },
   "isrc:QZ6K42600187": {
     title: "Decisive Battle! N (From \"Pokémon Black & White\")",
     isrc: "QZ6K42600187",
