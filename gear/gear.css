@@ -210,3 +210,27 @@ select {
 @media (max-width: 640px) {
   .search input::placeholder { font-size: 13px; }
 }
+
+#options{display:none}
+@media(max-width:900px){
+ .controls{grid-template-columns:minmax(0,1fr) auto auto}
+ .search{grid-column:1 / -1}
+ .controls select{min-width:0}
+}
+@media(max-width:640px){
+ .controls{grid-template-columns:minmax(0,1fr) auto;gap:10px 8px}
+ .search{grid-column:1}
+ .search input{font-size:16px;padding-left:35px;padding-right:4px}
+ #options{display:inline-flex;align-items:center;gap:8px;padding-inline:13px}
+ #options::after{content:"";height:6px;width:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -1px;transition:rotate var(--mo-base) var(--mo-out)}
+ #options[aria-expanded=true]{background:var(--ring-tint);color:var(--on-ring-tint);border-color:var(--ring-tint-line)}
+ #options[aria-expanded=true]::after{rotate:225deg;translate:0 1px}
+ #vendor{grid-column:1/-1}
+ .controls:has(#options[aria-expanded=false]) :is(select,#clear),
+ .controls:has(#options[aria-expanded=false]) ~ :is(#categoriesWrap,#subtagsWrap){display:none}
+ .pill-row #catpills{flex-basis:100%}
+ .pill-row .fav-pill{margin:0}
+ .pill-row{margin-top:6px;gap:6px}
+ .pill-row #catpills,.pill-row .mo-pill__ink{gap:6px}
+ .pill-row .pill{padding-inline:10px;font-size:13px}
+}

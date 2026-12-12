@@ -698,7 +698,9 @@
     pill.update({ travel: false });
   });
   // Widths shift with the viewport, and web fonts land after first paint.
-  new ResizeObserver(() => pill.update({ travel: false })).observe(menu);
+  const relayout = new ResizeObserver(() => pill.update({ travel: false }));
+  relayout.observe(menu);
+  relayout.observe(siteNav);
 
   function setOpen(open) {
     menu.classList.toggle('is-open', open);
@@ -835,7 +837,7 @@
 
 }());
 
-/* The animated card edge is paint bound. Keep the signature motion on cards
+/* Keep the signature motion on cards
    in or near the viewport, but do not run dozens of copies below the fold. */
 (function () {
   'use strict';
@@ -849,14 +851,27 @@
     return cards.concat(Array.from(node.querySelectorAll('.card')));
   }
 
+  function animateCard(card, active) {
+    if (active && !card.classList.contains('has-sweep')) {
+      for (const name of ['mo-edge', 'mo-bleed']) {
+        const layer = document.createElement('span');
+        layer.className = name;
+        layer.setAttribute('aria-hidden','true');
+        card.appendChild(layer);
+      }
+      card.classList.add('has-sweep');
+    }
+    card.classList.toggle('is-slidebar-active', active);
+  }
+
   function observeCard(card) {
     // Catalog cards and their exit copies disable ambient borders in CSS.
     // There is nothing to animate or observe on those hundreds of nodes.
     if (card.closest('#grid') || card.classList.contains('gear-card-clone')) return;
     card.classList.remove('is-slidebar-active');
-    if (reduced.matches) return;
+    if (reduced.matches || !CSS.supports('mask-composite', 'exclude')) return;
     if (cardObserver) cardObserver.observe(card);
-    else card.classList.add('is-slidebar-active');
+    else animateCard(card,true);
   }
 
   function startCardObserver() {
@@ -864,9 +879,9 @@
     if ('IntersectionObserver' in window) {
       cardObserver = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
-          entry.target.classList.toggle('is-slidebar-active', entry.isIntersecting);
+          animateCard(entry.target, entry.isIntersecting && entry.intersectionRect.height > 0);
         });
-      }, { rootMargin: '160px 0px' });
+      }, { threshold: 0.00001 });
     }
     document.querySelectorAll('.card').forEach(observeCard);
   }

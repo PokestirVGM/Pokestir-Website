@@ -618,7 +618,7 @@ html { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) var(--bg); 
    border above instead. */
 @supports ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
   .card { border-color: transparent; }
-  .card::before {
+  .card::before, .mo-edge {
     content: ""; position: absolute; inset: 0; border-radius: inherit;
     padding: 1px; z-index: 1; pointer-events: none; opacity: .8;
     background: var(--accentbar); background-size: 200% 100%;
@@ -626,10 +626,8 @@ html { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) var(--bg); 
     -webkit-mask-composite: xor;
     mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     mask-composite: exclude;
-    animation: slidebar 9s linear infinite;
-    animation-play-state: paused;
   }
-  .card.is-slidebar-active::before { animation-play-state: running; }
+
 }
 
 /* Inner bleed — the ring's colour carried a little way inside the card.
@@ -654,7 +652,7 @@ html { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) var(--bg); 
    needs plain mask-image, not mask-composite, and without mask support the
    unmasked gradient would flood the whole card. */
 @supports ((mask-image: radial-gradient(#fff, transparent)) or (-webkit-mask-image: radial-gradient(#fff, transparent))) {
-  .card::after {
+  .card::after, .mo-bleed {
     content: ""; position: absolute; inset: 0; border-radius: inherit;
     z-index: -1; pointer-events: none; opacity: .07;
     background: var(--accentbar-bleed); background-size: 200% 100%;
@@ -671,14 +669,25 @@ html { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) var(--bg); 
       transparent 30%, rgba(255,255,255,.18) 52%, rgba(255,255,255,.55) 74%, #fff 100%);
     mask: radial-gradient(115% 90% at 50% 50%,
       transparent 30%, rgba(255,255,255,.18) 52%, rgba(255,255,255,.55) 74%, #fff 100%);
-    animation: slidebar 9s linear infinite;
-    animation-play-state: paused;
   }
-  .card.is-slidebar-active::after { animation-play-state: running; }
 }
-@keyframes slidebar { 0% { background-position: 0% 0; } 100% { background-position: 200% 0; } }
-.is-page-hidden .card::before,
-.is-page-hidden .card::after { animation-play-state: paused !important; }
+
+/* Keep both masks stationary. Each child draws a full period plus one
+   viewport, so the browser can slide it without painting on every tick.
+   The original pseudo-elements remain the no-script and static fallback. */
+.card.has-sweep::before, .card.has-sweep::after { content:none; }
+.card > .mo-bleed, .card > .mo-edge { background:none; overflow:hidden; }
+.mo-bleed::before, .mo-edge::before {
+  content: ""; position: absolute; inset: 0 -200% 0 0;
+  background: var(--accentbar) 0 0 / 66.666667% 100%;
+  animation: slidebar 9s linear infinite paused;
+}
+.mo-bleed::before { background-image:var(--accentbar-bleed); }
+.is-slidebar-active > .mo-edge::before,
+.is-slidebar-active > .mo-bleed::before { animation-play-state: running; }
+@keyframes slidebar { to { transform:translateX(-66.666667%); } }
+.is-page-hidden .mo-edge::before,
+.is-page-hidden .mo-bleed::before { animation-play-state: paused !important; }
 
 /* Inset panel (darker nested card, no gradient edge) */
 /* Same pixel anchoring as .card, and it matters more here: the FAQ panels are
@@ -854,7 +863,7 @@ html { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) var(--bg); 
      squashing them to 0.001ms, which leaves the gradient frozen mid-sweep.
      The inner bleed is the same loop on the same clock, so it stops with it;
      both keep their resting colour, they just stop travelling. */
-  .card::before, .card::after { animation: none !important; }
+  .mo-edge::before, .mo-bleed::before { animation: none !important; }
 
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

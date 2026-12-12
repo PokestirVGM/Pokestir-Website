@@ -26,6 +26,11 @@
   const countEl = document.getElementById("count");
   const subtagsWrapEl = document.getElementById("subtagsWrap");
 
+  const options = document.getElementById("options");
+  options.addEventListener("click", () => {
+    options.setAttribute("aria-expanded", String(options.getAttribute("aria-expanded") !== "true"));
+  });
+
   let DB = [];
   let catalogLoaded = false;
   const cardCache = new Map();
@@ -466,9 +471,13 @@
   function animateAppended(cards) {
     if (REDUCED.matches) return;
     const timing = gridTiming();
-    const visible = cards.map((el) => ({ el, rect: el.getBoundingClientRect() }))
-      .filter(({ rect }) => nearViewport(rect, 320))
-      .slice(0, MAX_MOTION_CARDS);
+    const visible = [];
+    for (const el of cards) {
+      const rect = el.getBoundingClientRect();
+      if (rect.top > window.innerHeight + 320) break;
+      if (nearViewport(rect, 320)) visible.push({ el, rect });
+      if (visible.length === MAX_MOTION_CARDS) break;
+    }
     // The next page of results is dealt exactly like a filter change, so
     // scrolling for more and filtering feel like the same grid.
     visible.forEach(({ el }, i) => trackGridMotion(dealIn(el, i, timing), () => {}));
@@ -493,8 +502,8 @@
 
     if (currentPage * PAGE_SIZE < currentList.length) {
       grid.after(sentinel);
-      ioObserver = new IntersectionObserver((entries) => {
-        if (entries[0].isIntersecting) {
+      ioObserver = new IntersectionObserver((entries, observer) => {
+        if (entries[0].isIntersecting && ioObserver === observer) {
           ioObserver.disconnect();
           ioObserver = null;
           sentinel.remove();
@@ -594,6 +603,8 @@
   function render() {
     // Keep early filter choices, but wait for data before caching sorted lists.
     if (!catalogLoaded) return;
+    const n = Number(!!state.vendor) + Number(!!state.category) + Number(state.favOnly) + state.subtags.size;
+    options.textContent = n ? "Filters (" + n + ")" : "Filters";
     const sorter = SORTERS[state.sort] || SORTERS.recent;
     if (!sortedLists.has(state.sort)) sortedLists.set(state.sort, DB.slice().sort(sorter));
     const nextList = sortedLists.get(state.sort).filter(match);
@@ -602,7 +613,7 @@
     currentList = nextList;
     currentPage = 0;
 
-    countEl.textContent = `${currentList.length} items`;
+    countEl.textContent = currentList.length === 1 ? "1 item" : `${currentList.length} items`;
     grid.removeAttribute('aria-busy');
 
     grid.replaceChildren();

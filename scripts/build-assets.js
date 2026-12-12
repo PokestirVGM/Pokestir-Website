@@ -25,7 +25,7 @@ for (const [dest, sources] of Object.entries(entries)) {
   const loader = dest.endsWith('.css') ? 'css' : 'js';
   const { code } = transformSync(source, {
     loader, sourcefile: sources.join('+'), charset: 'utf8', legalComments: 'none',
-    minifyWhitespace: true, minifyIdentifiers: loader === 'js', minifySyntax: false
+    minifyWhitespace: true, minifyIdentifiers: loader === 'js', minifySyntax: loader === 'js'
   });
   const output = path.join(root, dest);
   before += Buffer.byteLength(source);

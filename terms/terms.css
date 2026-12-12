@@ -166,3 +166,6 @@
   .codebox code { font-size: 13px; }
   .copyhint { justify-self: end; }
 }
+
+.claims-link{display:inline-flex;align-items:center;min-height:44px;margin:4px 2px -10px;font-size:15px;font-weight:600;color:var(--text);text-underline-offset:4px;text-decoration-color:var(--link-line)}
+.claims-link:hover{color:var(--white);text-decoration-color:var(--ring)}

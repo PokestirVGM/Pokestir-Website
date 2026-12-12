@@ -109,6 +109,11 @@
     return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   })();
 
+  // Fold accents for matching only. Preserve catalog spelling on screen.
+  function searchText(value) {
+    return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  }
+
   function buildDerived(rel, parsedDate, tracks, trackIds) {
     const dateLabel = formatReleaseDate(parsedDate);
     const haystack = [
@@ -126,7 +131,7 @@
       dateLabel,
       dateMs,
       isReleased: Boolean(parsedDate) && dateMs <= TODAY_MS,
-      searchHaystack: haystack
+      searchHaystack: searchText(haystack)
     };
   }
 
@@ -243,7 +248,7 @@
     ).sort((a, b) => b.dateMs - a.dateMs);
     // searching a compilation's name should also surface its singles
     if (rel.includedIn.length) {
-      rel.searchHaystack += ' ' + rel.includedIn.map((h) => h.title).join(' ').toLowerCase();
+      rel.searchHaystack += ' ' + searchText(rel.includedIn.map((h) => h.title).join(' '));
     }
   }
 
@@ -345,7 +350,7 @@
      width is 280px on desktop and `min(240px, 68vw)` on mobile, so it cannot be
      assumed. Every snap point is a multiple of this. */
   function railStride(rail) {
-    const tiles = rail.querySelectorAll('.release-tile');
+    const tiles = rail.children;
     if (tiles.length < 2) return Math.max(1, rail.clientWidth || 1);
     return Math.max(1, Math.round(tiles[1].offsetLeft - tiles[0].offsetLeft));
   }
@@ -621,8 +626,9 @@
 
     const sync = () => {
       const max = (rail.scrollWidth || 0) - (rail.clientWidth || 0);
-      prev.disabled = (rail.scrollLeft || 0) <= 0;
-      next.disabled = (rail.scrollLeft || 0) >= max - 1;
+      const x = rail.scrollLeft;
+      if (prev.disabled !== (x <= 0)) prev.disabled = x <= 0;
+      if (next.disabled !== (x >= max - 1)) next.disabled = x >= max - 1;
     };
     rail.addEventListener('scroll', sync, { passive: true });
     // render() runs again on every search keystroke and throws the old rail
@@ -865,7 +871,7 @@
 
     if (saved.q) {
       qEl.value = saved.q;
-      state.q = saved.q.trim().toLowerCase();
+      state.q = searchText(saved.q.trim());
     }
     if (saved.sort && SORTERS[saved.sort]) {
       sortSel.value = saved.sort;
@@ -934,7 +940,7 @@
     });
 
     qEl.addEventListener('input', debounce(() => {
-      state.q = qEl.value.trim().toLowerCase();
+      state.q = searchText(qEl.value.trim());
       render();
     }, 200));
 

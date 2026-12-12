@@ -18,9 +18,10 @@
   /* =========================
      ABOUT ME, COMMISSIONS, LATEST RELEASES
      ========================= */
-  const aboutToggle = document.getElementById('aboutToggle');
-  const aboutPanel = document.getElementById('aboutPanel');
-  const comm = document.getElementById('commissions');
+  const byId = id => document.getElementById(id);
+  const aboutToggle = byId('aboutToggle');
+  const aboutPanel = byId('aboutPanel');
+  const comm = byId('commissions');
 
   // The bio stays closed on load so the latest releases are what the page
   // leads with. Closed, the panel is inert as well as hidden from view.
@@ -38,7 +39,7 @@
     }
   }
   portraitVisible.addEventListener('change', () => {
-    if (aboutToggle && aboutToggle.getAttribute('aria-expanded') === 'true') loadPortrait();
+    if (!aboutPanel.inert) loadPortrait();
   });
   function setAbout(open) {
     if (open) loadPortrait();
@@ -46,30 +47,32 @@
     aboutPanel.classList.toggle('is-open', open);
     aboutPanel.inert = !open;
   }
-  if (aboutToggle && aboutPanel) {
-    aboutToggle.addEventListener('click', () => setAbout(aboutToggle.getAttribute('aria-expanded') !== 'true'));
+  const jump=byId('commJump');
+  function showPanel(which, open){
+    const isComm=which==='commissions';
+    const showComm=isComm&&open;
+    setAbout(!isComm&&open);
+    jump.setAttribute('aria-expanded',String(showComm));
+    comm.classList.toggle('is-open',showComm);
+    comm.inert=!showComm;
+    if(showComm||location.hash==='#commissions') history.replaceState(null,'',showComm?'#commissions':location.pathname+location.search);
   }
+  for(const button of [aboutToggle,jump]){
+    button.addEventListener('click',()=>showPanel(button.getAttribute('aria-controls'),button.getAttribute('aria-expanded')!=='true'));
+  }
+  function checkHash(){
+    if(location.hash==='#commissions')showPanel('commissions',true);
+    else if(!comm.inert)showPanel('commissions',false);
+  }
+  checkHash();
+  addEventListener('hashchange',checkHash);
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&(!comm.inert||!aboutPanel.inert)){
+      const trigger=comm.inert?aboutToggle:jump;
+      showPanel('',false);trigger.focus();
+    }
+  });
 
-  // The hero's Commissions button opens the card and brings it into view, and
-  // a shared /#commissions link arrives with it already open.
-  const jump = document.getElementById('commJump');
-  if (jump && comm) {
-    jump.addEventListener('click', (e) => {
-      e.preventDefault();
-      comm.open = true;
-      comm.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
-      comm.querySelector('summary').focus({ preventScroll: true });
-      history.replaceState(null, '', '#commissions');
-    });
-  }
-  function openLinkedCommissions() {
-    if (comm && location.hash === '#commissions') comm.open = true;
-  }
-  openLinkedCommissions();
-  addEventListener('hashchange', openLinkedCommissions);
-
-  // Covers fade in as they load rather than popping in. Opted into here, so
-  // without the script they simply show.
   const covers = document.querySelector('.lt-grid');
   if (covers && !reducedMotion.matches) {
     covers.classList.add('fade-in');
@@ -87,22 +90,23 @@
      PORTFOLIO PLAYER
      ========================= */
   (function () {
-    if (typeof TRACKS === 'undefined' || !TRACKS.length) return;
+    if (!TRACKS.length) return;
 
-    const audio = document.getElementById('mwAudio');
-    const titleEl = document.getElementById('mwTitle');
-    const ptagsEl = document.getElementById('mwPtags');
+    const audio = byId('mwAudio');
+    const titleEl = byId('mwTitle');
+    const ptagsEl = byId('mwPtags');
     const infoEl = titleEl.closest('.mw-info');
-    const seekEl = document.getElementById('mwSeek');
-    const curEl = document.getElementById('mwCur');
-    const durEl = document.getElementById('mwDur');
-    const playBtn = document.getElementById('mwPlay');
-    const prevBtn = document.getElementById('mwPrev');
-    const nextBtn = document.getElementById('mwNext');
-    const chipsEl = document.getElementById('mwChips');
-    const listEl = document.getElementById('mwList');
+    const seekEl = byId('mwSeek');
+    const curEl = byId('mwCur');
+    const durEl = byId('mwDur');
+    const playBtn = byId('mwPlay');
+    const prevBtn = byId('mwPrev');
+    const nextBtn = byId('mwNext');
+    const chipsEl = byId('mwChips');
+    const listEl = byId('mwList');
 
-    let currentIdx = -1;
+    let currentIdx = 0;
+    const wave = seekEl.parentElement;
     let pendingCopy = null;
     let playbackFailed = false;
     const selectedTags = new Set();
@@ -111,17 +115,6 @@
     let filtered = trackIndexes;
 
     const allTags = [...new Set(TRACKS.flatMap((t) => t.tags))].sort();
-
-    /* One SVG with two paths that morph between the triangle's halves and the
-       two pause bars; the shapes themselves live in home.css so the whole
-       transition is declarative. Replacing innerHTML on every press, as this
-       once did, swapped the element out from under the interaction: nothing can
-       animate across a element that no longer exists, and the pressed state got
-       thrown away mid-click. */
-    playBtn.innerHTML =
-      '<svg class="mw-ic" width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
-        '<path class="mw-ic-a"/><path class="mw-ic-b"/>' +
-      '</svg>';
 
     function fmt(s) {
       if (!isFinite(s) || s < 0) return '0:00';
@@ -328,6 +321,7 @@
       if (!track) return;
       const changed = idx !== currentIdx;
       currentIdx = idx;
+      setWave();
       audio.src = track.src;
       if (playbackFailed) paintTrackCopy(track);
       else if (changed) swapTrackCopy(track);
@@ -360,18 +354,14 @@
     function setPct(pct, glide) {
       // Dragging already disables the transition for the whole gesture, so
       // each pointer event can write directly without a synchronous reflow.
-      if (scrubbing) {
-        seekEl.style.setProperty('--pct', pct);
-        return;
-      }
-      if (!glide) {
+      if (!scrubbing && !glide) {
         seekEl.classList.add('mw-seek--jump');
-        seekEl.style.setProperty('--pct', pct);
+        wave.style.setProperty('--time', pct);
         void seekEl.offsetWidth;   // land the value before the transition returns
         seekEl.classList.remove('mw-seek--jump');
         return;
       }
-      seekEl.style.setProperty('--pct', pct);
+      wave.style.setProperty('--time', pct);
     }
 
     /* The scrubber's scale is the media's duration, and the media is allowed to
@@ -406,8 +396,16 @@
       }
     }
 
+    // Audio can keep playing with the controls off screen.
+    let inView = true;
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        if (inView) syncPosition(false);
+      }).observe(wave);
+    }
     audio.addEventListener('timeupdate', () => {
-      if (!document.hidden) syncPosition(true);
+      if (inView && !document.hidden) syncPosition(true);
     });
 
     audio.addEventListener('play', () => {
@@ -442,21 +440,17 @@
     document.addEventListener('pointercancel', endScrub);
 
     seekEl.addEventListener('input', () => {
-      const total = audio.duration;
-      // There is nothing to seek into until the media reports a length, and
-      // writing currentTime before then only acts on whatever the last track
-      // left behind.
-      if (!isFinite(total) || total <= 0) return;
-      audio.currentTime = seekEl.value;
+      // The first track can be cued before playback without fetching the MP3.
+      const total = Number(seekEl.max);
+      if (!total) return;
+      audio.currentTime = Number(seekEl.value);
+      curEl.textContent = fmt(audio.currentTime);
       seekEl.setAttribute('aria-valuetext', fmt(Number(seekEl.value)));
       setPct((seekEl.value / total * 100) + '%', false);
     });
 
     playBtn.addEventListener('click', () => {
-      if (currentIdx === -1) {
-        if (filtered.length) play(filtered[0]);
-        return;
-      }
+
       if (playbackFailed) play(currentIdx);
       else if (audio.paused) startPlayback();
       else audio.pause();
@@ -474,6 +468,16 @@
       if (i + 1 < filtered.length) play(filtered[i + 1]);
     });
 
+    function setWave() {
+      const file = TRACKS[currentIdx].wave;
+      wave.style.setProperty('--wave', file ? `url("/home/peaks/${file}")` : 'linear-gradient(transparent 46%, black 46% 54%, transparent 54%)');
+    }
+    setWave();
+    audio.src = TRACKS[0].src;
+    paintTrackCopy(TRACKS[0]);
+    durEl.textContent = TRACKS[0].duration || '0:00';
+    seekEl.max = durEl.textContent.split(':').reduce((n, s) => n * 60 + Number(s), 0);
+    byId('mwCount').textContent = TRACKS.length + ' tracks';
     renderChips();
     renderList();
   }());

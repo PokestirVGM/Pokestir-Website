@@ -175,6 +175,9 @@
 
     function setRow(row, playing, reset = true) {
       row.classList.toggle('is-playing', playing);
+      if (row.closest('.single-preview')) {
+        row.querySelector('.t-title').textContent = playing ? 'Pause preview' : 'Play preview';
+      }
       row.setAttribute('aria-label',
         (playing ? 'Pause preview: ' : 'Play preview: ') + (row.dataset.title || ''));
       if (!playing && reset) setPct(row, '0%', false);

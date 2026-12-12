@@ -79,8 +79,9 @@
     <div class="controls">
       <div class="search">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M21 21l-4.35-4.35" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="1.6"/></svg>
-        <input id="q" type="search" placeholder="Search products, vendors, notes&#8230;" aria-label="Search">
+        <input id="q" type="search" placeholder="Search software and gear&#8230;" aria-label="Search">
       </div>
+      <button type="button" class="btn" id="options" aria-expanded="false" aria-controls="vendor sortTop categoriesWrap subtagsWrap">Filters</button>
       <select id="vendor" aria-label="Vendor"><option value="">All Vendors</option></select>
       <select id="sortTop" aria-label="Sort by">
         <option value="recent" selected>Date Added (Newest)</option>
@@ -108,7 +109,7 @@
 
     <div class="grid" id="grid" aria-busy="true" role="list"></div>
 
-    <div class="footer-note">Select a category to filter by specific tags.</div>
+
     <footer class="site-footer" role="contentinfo">
       <nav class="social-strip" aria-label="Social and support links">
         <a href="https://www.youtube.com/pokestir" target="_blank" rel="noopener noreferrer" aria-label="YouTube — opens in a new tab" style="--icon:url(../images/icons/youtube.svg)"></a>

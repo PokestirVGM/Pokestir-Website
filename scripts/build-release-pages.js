@@ -198,15 +198,16 @@ function latestReleases(released) {
 function renderLatest(released) {
   const tiles = latestReleases(released).map((rel, index) => {
     const n = (rel.tracklist || []).length;
-    const game = gameName(rel);
+    const [title, series] = shortTitle(rel.title).split(/(?<=Collection): /);
+    const game = gameName(rel) || series;
     const count = rel.type === 'Album' && n ? ` · ${n} tracks` : '';
     const img = rel.artwork
-      ? `<img src="${escapeHTML(artAtSize(rel.artwork, 500))}" srcset="${artSrcset(rel.artwork)}" sizes="(max-width: 640px) 42vw, (max-width: 1120px) calc((100vw - 116px) / 6), 167px" alt="" width="500" height="500" decoding="async"${index === 0 ? ' fetchpriority="high"' : ' loading="lazy"'}>`
+      ? `<img src="${escapeHTML(artAtSize(rel.artwork, 500))}" srcset="${artSrcset(rel.artwork)}" sizes="(max-width: 640px) 43vw, (max-width: 900px) 31vw, (max-width: 1120px) calc((100vw - 116px) / 6), 167px" alt="" width="500" height="500" decoding="async"${index === 0 ? ' fetchpriority="high"' : ' loading="lazy"'}>`
       : '';
     return `        <a class="lt" href="/releases/${escapeHTML(rel.slug)}/">
           <span class="lt-cover">${img}</span>
           <span class="lt-text">
-            <span class="lt-name">${escapeHTML(shortTitle(rel.title))}</span>${game ? `
+            <span class="lt-name">${escapeHTML(title)}</span>${game ? `
             <span class="lt-game">${escapeHTML(game)}</span>` : ''}
             <span class="lt-date"><time datetime="${escapeHTML(rel.releaseDate)}">${escapeHTML(formatReleaseDate(rel.releaseDate))}</time>${count}</span>
           </span>
@@ -362,11 +363,11 @@ function platformButtons(rel, host) {
   return buttons.join('\n');
 }
 
-function staticTrackRows(tracks) {
+function staticTrackRows(tracks, compact = false) {
   return tracks.map((t, i) => {
     const interactive = t.preview ? ` role="button" tabindex="0" data-preview="${escapeHTML(t.preview)}" data-title="${escapeHTML(t.title)}" aria-label="Play preview: ${escapeHTML(t.title)}"` : '';
     const icons = t.preview ? '<span class="t-ic-play"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><span class="t-ic-pause"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg></span>' : '';
-    return `<div class="track-row${t.preview ? ' has-preview' : ''}"${interactive}><div class="t-lead" aria-hidden="true"><span class="t-num">${i + 1}</span>${icons}</div><div class="t-main"><div class="t-title">${escapeHTML(t.title)}</div><div class="t-artist">${escapeHTML(t.artists && t.artists.length ? t.artists.join(', ') : 'Pokestir')}</div></div>${t.duration ? `<div class="t-dur">${escapeHTML(t.duration)}</div>` : '<div></div>'}</div>`;
+    return `<div class="track-row${t.preview ? ' has-preview' : ''}"${interactive}><div class="t-lead" aria-hidden="true"><span class="t-num">${i + 1}</span>${icons}</div>${compact ? '<span class="t-title">Play preview</span><span class="t-dur">0:30</span>' : `<div class="t-main"><div class="t-title">${escapeHTML(t.title)}</div><div class="t-artist">${escapeHTML(t.artists && t.artists.length ? t.artists.join(', ') : 'Pokestir')}</div></div>${t.duration ? `<div class="t-dur">${escapeHTML(t.duration)}</div>` : '<div></div>'}`}</div>`;
   }).join('\n');
 }
 
@@ -389,8 +390,11 @@ function renderReleasePage(rel, TRACKS, RELEASES, todayMs) {
   const buttons = platformButtons(rel, host);
   const tracks = resolveTracks(rel, TRACKS);
   const shellFacts = escapeHTML(factsLine(rel)).replace(/ · /g, ' &middot; ');
+  const single = tracks.length === 1 && tracks[0].preview && tracks[0].title === rel.title && !!buttons;
+  const parts = single && /^(.+?) [(]From ["“](.+?)["”][)](?: (.+))?$/.exec(rel.title);
+  const credit = single ? (tracks[0].artists || []).join(', ') : '';
   const shellArt = rel.artwork
-    ? `<img class="detail-art mo-fade is-loaded" src="${escapeHTML(artAtSize(rel.artwork, 500))}" srcset="${artSrcset(rel.artwork)}" sizes="172px" width="500" height="500" alt="" decoding="async" fetchpriority="high">`
+    ? `<img class="detail-art mo-fade is-loaded" src="${escapeHTML(artAtSize(rel.artwork, 500))}" srcset="${artSrcset(rel.artwork)}" sizes="${single ? '260px' : '172px'}" width="500" height="500" alt="" decoding="async" fetchpriority="high">`
     : '<span class="detail-art mo-fade"></span>';
 
   return `<!doctype html>
@@ -467,22 +471,25 @@ ${schema}
     <div id="listView" hidden></div>
     <div id="detailView" data-rendered="${escapeHTML(rel.slug)}" data-host="${host ? escapeHTML(host.slug) : ''}">
       <a class="back-link" href="/releases/"><span class="back-arrow" aria-hidden="true">&larr;</span> All Releases</a>
-      <div class="detail-stack">
+      <div class="detail-stack${single ? ' single-preview' : ''}">
         <section class="card detail-head" aria-label="Release overview">
           <div class="art" aria-hidden="true">${shellArt}</div>
           <div class="info">
-            <h1 class="d-title">${escapeHTML(rel.title)}</h1>${rel.subtitle ? `
+            <h1 class="d-title">${escapeHTML(parts ? parts[1] : rel.title)}</h1>${parts ? `
+            <div class="game">${escapeHTML(parts[2])}</div>` : ''}${single ? `
+            <div class="credit">${escapeHTML(credit)}${parts && parts[3] ? '<br>' + escapeHTML(parts[3].replace(/^\[|\]$/g, '')) : ''}</div>` : ''}${rel.subtitle ? `
             <div class="d-sub">${escapeHTML(rel.subtitle)}</div>` : ''}
-            <div class="d-facts">${shellFacts}</div>
+            <div class="d-facts">${single && tracks[0].duration ? shellFacts.replace('1 track', escapeHTML(tracks[0].duration)) : shellFacts}</div>
             ${host ? `<div class="d-from">Included in <a href="/releases/${escapeHTML(host.slug)}/">${escapeHTML(host.title)}</a><div class="d-from-note">The listening links below open the compilation.</div></div>` : ''}
             ${rel.description ? `<p class="d-desc">${escapeHTML(rel.description)}</p>` : ''}
-            ${buttons ? `<nav class="plat-links" aria-label="Listen on">${buttons}</nav>` : ''}
+            ${tracks.length > 1 ? '<a class="skip-tracks" href="#tracks">Track list ↓</a>' : ''}
+            ${single ? staticTrackRows(tracks, true) : buttons ? `<nav class="plat-links" aria-label="Listen on">${buttons}</nav>` : ''}
           </div>
         </section>
-        <div class="tracks-section">
-          <h2 class="page-title">Tracks</h2>
+        <div class="tracks-section" id="tracks">
+          ${single ? `<h2 class="page-title">Listen on</h2><nav class="plat-links" aria-label="Listen on">${buttons}</nav>` : `<h2 class="page-title">Tracks</h2>
           ${tracks.some((t) => t.preview) ? '<p class="section-sub">Click a track for a 30-second preview (96 kbps). Full quality is on the links above.</p>' : ''}
-          <section class="tracks-list" aria-label="Track list">${staticTrackRows(tracks)}</section>
+          <section class="tracks-list" aria-label="Track list">${staticTrackRows(tracks)}</section>`}
         </div>
       </div>
     </div>
