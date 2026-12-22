@@ -1499,6 +1499,13 @@ const TRACKS = {
     spotifyTrackId: "5bNZreg9BJL8zjegEtdGWm",
     preview: "https://p.scdn.co/mp3-preview/54c11732c92641360970f7a7ce621d5ac5cb467d"
   },
+  "isrc:QZ6K42602109": {
+    title: "New Bark Town (From \"Pokémon Gold & Silver\")",
+    isrc: "QZ6K42602109",
+    duration: "3:24",
+    spotifyTrackId: "0UNuU5X1mtdw5HJXG3azrR",
+    preview: "https://p.scdn.co/mp3-preview/fc7e5d0958d503b04c1aeb0fc27cb94c952a2909"
+  },
   "local:night-of-fate-2026": {
     title: "Night of Fate (From \"Kingdom Hearts\") [Arrangement]",
     isrc: "",

@@ -184,6 +184,32 @@ const RELEASES = [
     ]
   },
   {
+    slug: "new-bark-town",
+    title: "New Bark Town (From \"Pokémon Gold & Silver\")",
+    subtitle: "",
+    type: "Single",
+    releaseDate: "2026-12-21",
+    upc: "810179615147",
+    description: "",
+    tags: ["Pokémon", "Arrangement", "Electronic"],
+    artwork: "https://cdn-images.dzcdn.net/images/cover/95329092edcefff232167b4c7b1b04c2/1000x1000-000000-80-0-0.jpg",
+    links: {
+      bandcamp: "https://pokestir.bandcamp.com/album/new-bark-town-from-pok-mon-gold-silver",
+      spotify: "https://open.spotify.com/album/2i6digLoUM1Y4Z8DSccnGs",
+      appleMusic: "https://music.apple.com/us/album/6848825384",
+      youtubeMusic: "https://music.youtube.com/watch?v=Gh37jsUVvbs",
+      youtube: "https://www.youtube.com/watch?v=8igCNolFg6c",
+      pandora: "https://www.pandora.com/artist/pokestir/new-bark-town-from-pokemon-gold-and-silver/ALcwhJcwl9zcZVw",
+      itunes: "https://music.apple.com/us/album/6848825384?app=itunes",
+      deezer: "https://www.deezer.com/album/1172816912",
+      amazonMusic: "https://music.amazon.com/albums/B0HWMN2GTH",
+      tidal: "https://tidal.com/album/588790841",
+      qobuz: "https://open.qobuz.com/album/u7akmngzt7lxt"
+    },
+    otherLinks: [{ label: "Listen Everywhere", url: "https://materia.to/NewBarkTownPS" }],
+    tracklist: [{ trackId: "isrc:QZ6K42602109" }]
+  },
+  {
     slug: "death-mountain",
     title: "Death Mountain (From \"The Legend of Zelda: A Link to the Past\") [Arr. for Orchestra by Pokestir]",
     subtitle: "",
