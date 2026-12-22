@@ -37,20 +37,23 @@
 .hero-rule { width: 1px; height: 26px; margin: 0 8px; background: var(--line); }
 #about .hero-actions .social-strip { margin: 0; }
 
-/* The bio opens in place: rows animate 0fr to 1fr so the card grows rather
-   than popping in, and the page below slides instead of jumping. Closed, the
-   panel is `inert` as well as invisible, so nothing inside takes focus. */
+/* Only the active panel sizes the shared space. Keep the outgoing card
+   anchored during its fade, then clip it so its border stops animating. */
+.hero-panels { position: relative; overflow: hidden; }
 .reveal {
+  position: absolute; inset: 0 0 auto;
   display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
-  transition: grid-template-rows var(--mo-view) var(--mo-inout),
-              opacity var(--mo-base) var(--mo-out),
-              visibility 0s linear var(--mo-view);
+  transition: opacity var(--mo-base) var(--mo-out),
+              grid-template-rows 0s var(--mo-base), visibility 0s var(--mo-base);
 }
 .reveal.is-open {
-  grid-template-rows: 1fr; opacity: 1; visibility: visible;
-  transition: grid-template-rows var(--mo-view) var(--mo-inout),
-              opacity var(--mo-view) var(--mo-out),
-              visibility 0s;
+  position: relative; grid-template-rows: 1fr; opacity: 1; visibility: visible;
+  transition: opacity var(--mo-view) var(--mo-out);
+}
+/* Give outgoing text time to clear before revealing the next card. */
+.hero-panels.is-switching .reveal:not(.is-open) { transition-timing-function: var(--mo-in); }
+.hero-panels.is-switching .reveal.is-open {
+  transition: opacity var(--mo-comp) var(--mo-out) var(--mo-quick);
 }
 .reveal-inner { min-height: 0; overflow: hidden; }
 .about-card { margin-top: 28px; }
@@ -276,7 +279,7 @@
 
 /* ── Responsive ── */
 @media (prefers-reduced-motion: reduce) {
-  .reveal, .reveal.is-open { transition: none; }
+  .hero-panels .reveal { transition: none !important; }
 }
 @media (max-width: 900px) {
   .agrid { grid-template-columns: 1fr; padding: 16px; }

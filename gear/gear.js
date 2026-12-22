@@ -74,6 +74,10 @@
     activeGridMotions.clear();
   }
 
+  REDUCED.addEventListener('change', () => {
+    if (REDUCED.matches) clearGridMotions();
+  });
+
   function nearViewport(rect, margin) {
     return rect.bottom >= -margin && rect.top <= window.innerHeight + margin;
   }

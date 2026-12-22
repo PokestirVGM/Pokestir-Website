@@ -19,57 +19,71 @@
      ABOUT ME, COMMISSIONS, LATEST RELEASES
      ========================= */
   const byId = id => document.getElementById(id);
-  const aboutToggle = byId('aboutToggle');
-  const aboutPanel = byId('aboutPanel');
-  const comm = byId('commissions');
-
-  // The bio stays closed on load so the latest releases are what the page
-  // leads with. Closed, the panel is inert as well as hidden from view.
+  const about = byId('aboutToggle');
+  const commissions = byId('commJump');
+  const buttons = [about, commissions];
+  const panels = document.querySelector('.hero-panels');
   const portraitVisible = matchMedia('(min-width: 641px)');
+  let active, resize;
+
   function loadPortrait() {
-    if (portraitVisible.matches) {
-      aboutPanel.querySelectorAll('source[data-srcset]').forEach((source) => {
-        source.srcset = source.dataset.srcset;
-        source.removeAttribute('data-srcset');
-      });
-      aboutPanel.querySelectorAll('img[data-src]').forEach((img) => {
-        img.src = img.dataset.src;
-        img.removeAttribute('data-src');
-      });
+    if (active !== about || !portraitVisible.matches) return;
+    for (const attr of ['srcset', 'src']) {
+      const el = panels.querySelector('[data-' + attr + ']');
+      if (el) {
+        el[attr] = el.dataset[attr];
+        delete el.dataset[attr];
+      }
     }
   }
-  portraitVisible.addEventListener('change', () => {
-    if (!aboutPanel.inert) loadPortrait();
-  });
-  function setAbout(open) {
-    if (open) loadPortrait();
-    aboutToggle.setAttribute('aria-expanded', String(open));
-    aboutPanel.classList.toggle('is-open', open);
-    aboutPanel.inert = !open;
+  portraitVisible.addEventListener('change', loadPortrait);
+  const panelHeight = () => panels.getBoundingClientRect().height;
+  const stopResize = () => resize?.cancel();
+  reducedMotion.addEventListener('change', stopResize);
+  addEventListener('resize', stopResize);
+
+  function showPanel(next) {
+    if (active === next) return;
+    // Start from the displayed height, even during an interrupted switch.
+    const from = !reducedMotion.matches && panelHeight();
+    stopResize();
+    panels.classList.toggle('is-switching', !!(active && next));
+    active = next;
+    for (const button of buttons) {
+      const panel = byId(button.getAttribute('aria-controls'));
+      const open = button === next;
+      button.setAttribute('aria-expanded', open);
+      panel.classList.toggle('is-open', open);
+      panel.inert = !open;
+    }
+    loadPortrait();
+    if (!reducedMotion.matches) {
+      const to = panelHeight();
+      if (from !== to) {
+        const style = getComputedStyle(panels);
+        resize = panels.animate({ height: [from + 'px', to + 'px'] }, {
+          duration: parseFloat(style.getPropertyValue('--mo-view')),
+          easing: style.getPropertyValue('--mo-inout').trim()
+        });
+      }
+    }
+    if (next === commissions || location.hash === '#commissions') {
+      history.replaceState(null, '', next === commissions ? '#commissions' : location.pathname + location.search);
+    }
   }
-  const jump=byId('commJump');
-  function showPanel(which, open){
-    const isComm=which==='commissions';
-    const showComm=isComm&&open;
-    setAbout(!isComm&&open);
-    jump.setAttribute('aria-expanded',String(showComm));
-    comm.classList.toggle('is-open',showComm);
-    comm.inert=!showComm;
-    if(showComm||location.hash==='#commissions') history.replaceState(null,'',showComm?'#commissions':location.pathname+location.search);
+  for (const button of buttons) {
+    button.addEventListener('click', () => showPanel(active === button ? undefined : button));
   }
-  for(const button of [aboutToggle,jump]){
-    button.addEventListener('click',()=>showPanel(button.getAttribute('aria-controls'),button.getAttribute('aria-expanded')!=='true'));
-  }
-  function checkHash(){
-    if(location.hash==='#commissions')showPanel('commissions',true);
-    else if(!comm.inert)showPanel('commissions',false);
+  function checkHash() {
+    if (location.hash === '#commissions') showPanel(commissions);
+    else if (active === commissions) showPanel();
   }
   checkHash();
-  addEventListener('hashchange',checkHash);
-  document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&(!comm.inert||!aboutPanel.inert)){
-      const trigger=comm.inert?aboutToggle:jump;
-      showPanel('',false);trigger.focus();
+  addEventListener('hashchange', checkHash);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && active) {
+      active.focus();
+      showPanel();
     }
   });
 

@@ -344,8 +344,13 @@
     if (activeRailMotion) activeRailMotion.cancel();
   }
 
-  /* A targetless Web Animation supplies the shared easing without inserting a
-     hidden element or reading computed CSS on every scroll frame. */
+  REDUCED.addEventListener('change', () => {
+    if (REDUCED.matches) {
+      cancelRailMotion();
+      clearGridMotions();
+    }
+  });
+
   /* One tile's worth of horizontal distance, measured live: the rail's column
      width is 280px on desktop and `min(240px, 68vw)` on mobile, so it cannot be
      assumed. Every snap point is a multiple of this. */
@@ -355,16 +360,13 @@
     return Math.max(1, Math.round(tiles[1].offsetLeft - tiles[0].offsetLeft));
   }
 
-  /* A whole number of tiles, never a fraction of the viewport. */
-  function railPage(rail) {
-    const stride = railStride(rail);
-    return Math.max(1, Math.floor((rail.clientWidth || stride) / stride)) * stride;
-  }
-
-  function animateRailBy(rail, distance) {
+  function pageRail(rail, direction) {
     cancelRailMotion();
     const start = rail.scrollLeft;
-    const max = Math.max(0, rail.scrollWidth - rail.clientWidth);
+    const width = rail.clientWidth;
+    const max = Math.max(0, rail.scrollWidth - width);
+    const stride = railStride(rail);
+    const distance = direction * Math.max(1, Math.floor(width / stride)) * stride;
     /* Land on a snap point. The paging distance used to be `clientWidth * 0.9`,
        which at the real geometry is 3.32 tiles, so every click glided to a
        position that was not a snap point and the snap engine then yanked it
@@ -372,7 +374,6 @@
        by an uncontrolled jerk is what made these arrows feel clunky. Rounding
        to the nearest tile also re-aligns the rail if it was left mid-tile by a
        swipe, so the arrows always tidy up rather than compound the offset. */
-    const stride = railStride(rail);
     const end = Math.max(0, Math.min(max, Math.round((start + distance) / stride) * stride));
     if (start === end) return;
     if (REDUCED.matches || typeof KeyframeEffect !== 'function' || typeof Animation !== 'function') {
@@ -387,15 +388,10 @@
     const snapType = rail.style.scrollSnapType;
     rail.style.scrollSnapType = 'none';
 
-    /* Distance-scaled on the same law as the nav pill and the gear grid, rather
-       than a flat --mo-comp for every hop. A scroll does not get the pill's
-       overshoot, though: content that sails past its stop and comes back is
-       disorienting to read, and it would hand the snap engine something to
-       correct all over again. Only the duration is shared. */
-    const MO = window.PokestirMotion;
-    const move = MO && MO.travelPath({ x: 0, y: 0 }, { x: Math.abs(end - start), y: 0 });
+    // The rail's 280ms cap is shorter than even the shortest travelPath.
+    // A targetless animation supplies the easing without extra DOM nodes.
     const effect = new KeyframeEffect(null, [], {
-      duration: Math.min(move ? move.duration : motionDuration('--mo-comp'), motionDuration('--mo-comp')),
+      duration: motionDuration('--mo-comp'),
       easing: motionToken('--mo-inout'),
       fill: 'both'
     });
@@ -619,8 +615,8 @@
     nav.appendChild(next);
     head.appendChild(nav);
 
-    prev.addEventListener('click', () => animateRailBy(rail, -railPage(rail)));
-    next.addEventListener('click', () => animateRailBy(rail, railPage(rail)));
+    prev.addEventListener('click', () => pageRail(rail, -1));
+    next.addEventListener('click', () => pageRail(rail, 1));
     rail.addEventListener('wheel', cancelRailMotion, { passive: true });
     rail.addEventListener('pointerdown', cancelRailMotion, { passive: true });
 
@@ -636,8 +632,6 @@
     // ones don't pile up holding detached nodes alive.
     railObserver = new ResizeObserver(sync);
     railObserver.observe(rail);
-    // Layout isn't done during render; measure once the frame settles.
-    requestAnimationFrame(sync);
 
     return head;
   }
